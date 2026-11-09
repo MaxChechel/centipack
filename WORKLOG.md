@@ -11461,3 +11461,22 @@ ports and a unique profile directory per run.
 **Deviations accepted:** the crossLinkLabel field, the fallback descriptions
 with the double full stop collapsed, and `[slug].astro`'s script gap (now
 resolved by CE-15).
+
+## 2026-11-09 — Entry 187. Gate 2 closed: PR #1 merged, branch protection on
+
+PR #1 (`phase-2-editable-content`, labelled `dev-change`) merged at 14:06 UTC as
+e5ac4c2; Max reports branch protection on `main`. CI on the PR, the first real
+run of the three-job workflow:
+
+| Run | scope | urls | verify |
+|---|---|---|---|
+| 42628691293 (opened before the label existed) | **failure**, 6 s | success, 52 s | success, 3 m 33 s |
+| 42630160971 (after `dev-change` was added) | success (skipped by label), 6 s | success, 52 s | success, 3 m 39 s |
+| 42631404512 (push to main, the merge) | — | — | success |
+
+The first `scope` failure is the check doing its job: a PR of code files with no
+`dev-change` label is not a content edit. The `labeled` trigger re-ran the
+workflow when the label went on, as designed. `urls` ran in under a minute
+against `main` (same lockfile, so the base worktree reused node_modules).
+
+Phase 3 starts on `phase-3-skills`.

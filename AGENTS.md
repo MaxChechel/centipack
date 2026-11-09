@@ -37,6 +37,13 @@ the verify harness. If a request needs any of those, do not attempt it. Say
 plainly that it needs a developer and what would have to change. CI enforces
 this (`scripts/verify/edit-scope.mjs`), so a PR that drifts will fail anyway.
 
+### Skills
+
+There is a skill for each kind of edit, in `.claude/skills/`: **update-copy**,
+**faq-edit**, **new-product**, **swap-image**, **new-page** and
+**rename-or-remove**. Use the one that fits the request; each ends with the
+steps below.
+
 ### How to make a change
 
 1. Branch from `main` as `claude/<short-description>`.
@@ -55,7 +62,17 @@ this (`scripts/verify/edit-scope.mjs`), so a PR that drifts will fail anyway.
 - **The schema is strict on purpose.** An unknown or misspelled key fails the
   build. Do not add keys; if something has no field, it needs a developer.
 - **`slug` is a field, not the file name.** Never change a live slug without
-  being asked: it changes the URL.
+  being asked: it changes the URL. **Any changed or removed slug gets a
+  redirect in the same PR** (`src/content/redirects.yaml`, the rename-or-remove
+  skill); CI fails a PR that removes a URL without one.
+- **You may create pages and edit the menus.** A new page is an entry in
+  `src/content/pages/` built from the existing section types (the new-page
+  skill). The hand-made menu links are `nav` and `footer.columns` in
+  `src/content/site/site.md`; a new page is not in a menu until you add it.
+- **A missing section type is a developer change.** Compose pages from the
+  sections in `src/schema/sections.ts` only. If a request needs a new kind of
+  block, a form or a different layout, say so and describe it; do not
+  approximate it with the wrong section.
 - **A product page exists only when it has `sections`.** A product with no
   sections shows its name without a link. That is the launch gate, not a bug.
 - **Every picture needs `alt`** that describes what is actually in that picture.

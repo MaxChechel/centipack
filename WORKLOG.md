@@ -11540,3 +11540,39 @@ CE-20. **The About picture's pending-box label is code** ("A warehouse aisle
 CE-21. **The six throwaway branches are local only.** Delete them once Gate 3
        closes, or push one as a real content PR to watch `scope` pass in CI?
        The CE-14 descriptions PR will do that anyway.
+
+## 2026-12-09 — Entry 189. TEMPLATE-NOTES brought up to date; backport brief written
+
+`TEMPLATE-NOTES.md` stopped at Entry 63 (1 October). It now covers everything to
+Entry 188, in its own format:
+
+- **v1 build and launch (Entries 64–177):** A9–A11, B12–B14, C23–C31, D12–D17,
+  triaged by a read-only agent with every A and B claim checked against the root
+  commit `3927918`; three of those re-checked by hand (no 404 page, the
+  heading-skip loop's `prev = 0`, the nav-height `calc` on a sticky nav).
+- **From the editing work and its CI:** A12 (no `@types/node`; WORKLOG 182),
+  B15 (fixed Chrome ports; 185), B16 (no CI in the template), C32–C37, all
+  verified at `3927918` where they are claims about the template.
+- **Section F, the agent-editing layer** (WORKLOG 178–188), F1–F13, as one
+  package with commits and what to strip.
+
+Excluded entries are listed in the triage (photo swaps, copy, CentiPack design
+decisions). One WORKLOG claim found false in passing and kept out: Entry 66's
+"`min-w-0` generates no rule in this repo" (`dist/` has it).
+
+`BACKPORT-BRIEF.md` is the brief for the agent that applies the notes in the
+outredge-system repo, with CentiPack read-only beside it at `../centipack`:
+Phase 0 triage against the template as it is now, then bugs and harness, then
+promotions and traps, then the editing layer.
+
+### Open questions
+
+CE-22. **The reveal failsafe does not cover a module that fails to load**
+       (TEMPLATE-NOTES D13 caveat). `.js` is set inline in the head; the 3s
+       failsafe is the `setTimeout` at the foot of `src/scripts/reveal.ts`
+       (line 433). If that module 404s, is blocked or throws before the line,
+       content that starts hidden stays hidden. A real defect on this site, not
+       only a template note: the fix is a failsafe in the inline head script.
+       Developer change; not made here.
+CE-23. **The heading check still passes headings before the `<h1>`** (B12).
+       Fixed in markup (Entry 176), not in `sweep.mjs`.

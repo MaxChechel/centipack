@@ -18,9 +18,17 @@ that, not remembered.
 Nothing here edits the spec. ARCHITECTURE.md governs; this is the list of
 changes to propose to it and to the template's code.
 
-**Two phases are recorded here.** A1–A6, B1–B5, C1–C14 and D1–D7 came out of the
-build. A7–A8, B6–B11, C15–C22 and D8–D11 came out of taking the site to a soft
-launch — a phase the template has not been through before.
+**Four phases are recorded here.** A1–A6, B1–B5, C1–C14 and D1–D7 came out of
+the build. A7–A8, B6–B11, C15–C22 and D8–D11 came out of taking the site to a
+soft launch — a phase the template has not been through before. A9–A12,
+B12–B16, C23–C37 and D12–D17 came out of the v1 build and launch (WORKLOG
+64–177, October–November 2026), and section **F** is the agent-editing layer
+(WORKLOG 178–188): the work that lets a client edit the site through their own
+Claude, which the template should ship as one package.
+
+Every A and B item from the third phase was re-checked against `3927918`; the
+check is stated in each. To apply this list to the template, see
+`BACKPORT-BRIEF.md`.
 
 That second phase found only **two** new template bugs and a great many holes in
 the harness, which is itself the finding: the launch defects were mostly things
@@ -196,6 +204,64 @@ and the difference matters to whoever reads this:
   ships `--scrim-strength` and uses it.** CentiPack removed it. That one is in
   section E, under what the template got right.
 
+### A9. `spaceTop="nav"` counts a sticky nav twice
+
+Template `global.css` line 200: `--spacing-section-nav: calc(var(--nav-height) +
+var(--spacing-section-md))`, documented (there and in ARCHITECTURE.md §4.4) as
+clearing the "fixed nav". The template's nav is `sticky top-0` (Nav.astro line
+55): it is in flow and already occupies its own height. Every first heading here
+sat 178px below the nav where the design drew 78, on all four page types.
+Latent in the template (no template page uses `spaceTop="nav"`); fires on the
+first site that does. Verified at 3927918.
+
+**Template action:** the token becomes `var(--spacing-section-md)` (CentiPack
+`global.css` line 303); fix the spec's "fixed nav" wording. Keep the `calc` only
+for a `position: fixed` nav. WORKLOG 78, commit 05a0a75.
+
+### A10. No 404 page, so every unknown URL is the home page with a 200
+
+The template ships no `src/pages/404.astro` (its pages: index, contact,
+_styleguide, robots, sitemap), though `sitemap.xml.ts` already filters a `404`
+route. Without `404.html`, Cloudflare Pages treats the site as a single-page app
+and answers any path with `index.html` and status 200: unlimited duplicate home
+pages, and PageSpeed parsing the home page as `/llms.txt` and
+`/ai-catalog.json`. Verified at 3927918.
+
+**Template action:** ship a noindexed `404.astro`, and a contract that
+`dist/404.html` exists (the status itself is only checkable after deploy).
+WORKLOG 176, commit 3f4c14d.
+
+### A11. The dormant scroll-reveal contract cannot work as written
+
+Three faults, verified at 3927918 (`global.css` 1036–1076, `Section.astro`
+41–50 and 109, `BaseLayout`):
+- the CSS animates the element carrying `[data-reveal]` with one
+  `transition-delay` from `--reveal-index`, while its comment says the attribute
+  goes on the wrapper and the children stagger: one element has one delay;
+- `Section` emits `data-reveal-group` and no CSS targets it;
+- the only safety rule is `html:not(.js) [data-reveal]`, but nothing in the
+  template sets `.js`, and if it is set and the module dies the content stays at
+  opacity 0.
+
+**Template action:** CentiPack's shape: the group is the trigger, its children
+animate, the hidden state is written under `html.js [data-reveal-group] …`, and
+the failsafe lives in the inline head script (see D13's caveat). WORKLOG 85–88,
+commit 7f0194f.
+
+### A12. `astro check` passes only on a machine that happens to have Node's types
+
+Template `astro.config.mjs` is `// @ts-check` and reads `process.env.INCLUDE_STYLEGUIDE`
+(line 23); `tsconfig.json` includes `**/*`; `package.json` has no `@types/node`.
+So `process` is untyped, and `astro check` fails — except on any machine with a
+stray `node_modules/@types/node` in a PARENT directory, because TypeScript
+loads `@types` from every ancestor. That was this project's development machine
+(`~/node_modules/@types/node` 18.11), so every local check passed for two months
+and the first CI run, from a clean checkout, failed. Reproduced in a clean clone
+outside the home folder. Verified at 3927918.
+
+**Template action:** add `@types/node` (major matching `.nvmrc`) as a
+devDependency. Source: WORKLOG 182, commit 5a6e461.
+
 ## B. Holes in the harness
 
 Each of these is the reason a section A bug survived. Every one of them was
@@ -370,6 +436,59 @@ the text colour. That is how every number in section E's scrim note was taken.
 C22's mobile menu was valid HTML, passed the sweep, passed axe and passed the
 link check — because every assertion was about links that exist, and none about
 a menu having any.
+
+### B12. The heading check never looks before the `<h1>`
+
+`sweep.mjs` (verified at 3927918, probe lines 48–52) starts with `prev = 0` and
+tests only `if (prev && level > prev + 1)`, so headings BEFORE the h1 pass. This
+project shipped six `<h2>` nav-card titles ahead of the h1 on every page; an
+outside audit found them, verify did not. CentiPack fixed the markup, not the
+check (still unfixed in the current tree).
+
+**Template action:** assert that the first heading in document order is the h1.
+WORKLOG 176.
+
+### B13. `PORT` moves the preview server but not the checks
+
+`run.mjs` serves on `PORT`; every check reads `BASE` from `cdp.mjs`, which
+defaults to 4321 on its own. `PORT=4331 npm run verify` serves on 4331 and
+measures whatever is on 4321 (here, a dev server; `assertServingDist` caught
+it). Verified at 3927918; still unfixed.
+
+**Template action:** derive `BASE` from `PORT` in one place. WORKLOG 97 (open
+question 102).
+
+### B14. The swept page list is hand-kept and nothing checks its coverage
+
+Template `PAGES = ['/', '/contact', '/styleguide']` with a "PROJECT: extend"
+note and no enforcement. Adding three product pages (chosen to cover all eight
+section types) took the sweep from 6 to 9 pages and failed twice at once on real
+overflow (NumberedList +96px at 768) that had been invisible. Verified at
+3927918. CentiPack now appends content pages automatically (F6), but route
+families and section types are still hand-covered.
+
+**Template action:** assert every route family the build emits, and every
+section type, appears in `PAGES`; or derive the list from `dist/` behind the
+referent guard. WORKLOG 64.
+
+### B15. The harness drives Chrome on fixed ports, so two projects collide
+
+Verified at 3927918: `sweep.mjs` connects on 9400, `keyboard.mjs` on 9402,
+`cdp.mjs` uses a fixed `/tmp/<profile>` directory, and `eval()` reads
+`r.result.result` with no guard. Two template projects verifying at the same
+time drive one browser between them: this project's sweep was found rendering
+another project's page, and died with `TypeError: Cannot read properties of
+undefined` (or exit 13, "unsettled top-level await") instead of a legible error.
+
+**Template action:** take a free port per run (or derive one from the repo
+path) and a per-repo profile directory; make `eval()` fail naming the CDP error
+and the page. Source: WORKLOG 185.
+
+### B16. The template has no CI, so `npm run verify` only ever runs on one machine
+
+Verified at 3927918: no `.github/`. The verify standard is only as good as the
+machine it runs on (see A12). **Template action:** ship
+`.github/workflows/verify.yml` (section F3).
 
 ## C. Traps
 
@@ -649,6 +768,117 @@ first is visible in the markup. See B11.
 
 ---
 
+### C23. Figma's `get_screenshot` blends in the canvas by default
+
+`contentsOnly` defaults to false, so a render includes the canvas behind the
+frame. Here the canvas was `#f2eee8`, also a real section ground, so unfilled
+sections read as filled: section grounds were misread three times in two days.
+Always pass `contentsOnly: true`; render a section alone when a colour matters.
+WORKLOG 69, 76.
+
+### C24. Astro hoists `export` in frontmatter
+
+`export const ICON_NAMES = Object.keys(ICONS)` below `const ICONS = {…}` ran
+first and the build died with "ICONS is not defined"; `astro check` reported 0
+errors. Frontmatter is not a module scope; shared data goes in a `.ts` file.
+WORKLOG 64.
+
+### C25. A probe that scrolls must use `behavior: 'instant'`
+
+The template sets `html { scroll-behavior: smooth }`, and `scrollIntoView`
+obeys it. The pointer probe measured wherever the animation had got to after
+260ms: two 799px cards were never actually pressed and the line read green.
+Give probes an instant-scroll helper. WORKLOG 79.
+
+### C26. An image inside a draggable or whole-card link starts the browser's image drag
+
+Native image drag begins on `pointerdown`; `preventDefault()` on `pointermove`
+and `setPointerCapture` are too late. The carousel moved 0px when grabbed on a
+picture, 824px with `pointer-events: none` on the media. Make that a component
+pattern for any drag track or stretched link. WORKLOG 116.
+
+### C27. Splitting text into lines: per character, after fonts, and a WebKit quirk
+
+A Range over a word wrapped across two lines ("high-volume" after the hyphen)
+returns one rectangle spanning both, so grouping words by top edge misplaces
+them. Measuring before `document.fonts.ready` freezes fallback-font breaks
+(64px heading growth, reported as three separate bugs). WebKit reports the
+character after a hyphen on the previous line, so Safari split "high-v / olume";
+the fix snaps breaks back to the last space or hyphen (confirmed by emulating
+the quirk in Chrome, not yet in Safari). WORKLOG 87, 174.
+
+### C28. IntersectionObserver reveals: watch the content, catch what scrolled past
+
+Watching a mostly empty band's container fires before its words are on screen.
+A small target can jump from below the viewport to above it (anchor link,
+restored scroll) without intersecting: `rootMargin: '9999px 0px -12% 0px'`. A
+"reveal everything after 3s" failsafe quietly disabled the feature below the
+fold. WORKLOG 88.
+
+### C29. Lenis, if a client insists on smooth scrolling
+
+Not a template default (§12.4). If asked for: `duration` turns wheel-following
+into a fixed animation per tick ("slow and heavy"); `data-lenis-prevent` plus
+`overscroll-behavior: contain` stopped the page scrolling (997px vs 400px over
+ten ticks); Lenis listens on window in the capture phase so `stopPropagation`
+does nothing; CSS smooth scrolling must be off under `html.lenis`; never start
+under reduced motion. WORKLOG 86, 89.
+
+### C30. A sizing utility inside a shared component beats the caller's
+
+`Media` puts `w-full h-full` on its `<img>`. A caller's `w-[8rem]` lost on
+stylesheet order (thumbnail 432px, text column 0px); as a grid item, `h-full`
+resolved against the row and overrode `aspect-ratio`, clipping a drawing. Size
+the wrapper, never the img. Caveat for D2. WORKLOG 66, 102.
+
+### C31. The canonical origin is the host that answers 200
+
+`SITE.origin` named the apex, which 301s to `www`: every canonical, `og:url`,
+sitemap `<loc>` and JSON-LD URL pointed at a redirect. One constant, one-line
+fix, once noticed. Warn beside `SITE.origin`. WORKLOG 176.
+
+### C32. Astro's generated collection types are `any` for these schemas
+
+`getCollection('<name>')[0].data` assigns to `number` without an error — true
+for every collection here, on main too (probed). Callbacks that rely on it get
+implicit-any errors; ones annotated with `CollectionEntry<...>` silently check
+nothing. **Fix:** export `z.infer<...>` types from the named schema factories
+and annotate the adapter with those (`PageData`, `SiteData`, `RedirectData`,
+`ProductSectionInput` in `src/content.config.ts`). WORKLOG 183 (decision 15).
+
+### C33. Astro's `file()` loader fails silently, and serves stale data locally
+
+A YAML error (duplicate key, bad indent) in a `file()` collection is LOGGED and
+the build carries on with no entries: exit 0. Locally it is worse: the content
+cache keeps the LAST GOOD load, so a broken file can come back as old data.
+Any `file()` collection that matters needs its own guard comparing what is
+written with what loaded (`src/pages/[redirects].ts`). WORKLOG 183, 186.
+
+### C34. A file whose name starts with `_` is never routed
+
+`src/pages/_redirects.ts` builds nothing. To emit `/_redirects` (or `_headers`)
+from content, use a one-path dynamic route: `src/pages/[redirects].ts` with
+`getStaticPaths() → [{ params: { redirects: '_redirects' } }]`. WORKLOG 183.
+
+### C35. `build.format: 'file'` is a host decision, not a build one
+
+Template comment (verified at 3927918, lines 51–55) states it as a Cloudflare
+fact without saying it is host-coupled. On Vercel every page but the home 404s
+until `cleanUrls: true` is set. **Template action:** say so in the comment.
+WORKLOG 19, 178.
+
+### C36. Querying an empty content collection warns on every build
+
+`The collection "x" does not exist or is empty`. A warning on every build
+teaches everyone to ignore warnings. Give empty an explicit spelling (`{}`) and
+skip the query. WORKLOG 186.
+
+### C37. A GitHub PR opened before its label exists runs the unlabelled path
+
+`dev-change` must exist before a developer PR is opened, or `scope` fails
+(correctly) until the label is added; the `labeled` trigger then re-runs it.
+Put the label on the setup checklist. WORKLOG 187.
+
 ## D. Worth promoting into the template
 
 ### D1. The catalogue adapter, and the proof that it works
@@ -790,6 +1020,203 @@ graph would break it.
 The discipline worth copying: **every value is something the page already says.**
 No address, telephone or `sameAs` that does not appear in the markup, and no
 `SearchAction` on a site without search — it names an endpoint that 404s.
+
+### D12. `pointer.mjs`: whole-card links really catch the click
+
+For each container claiming to be clickable as a whole, `elementFromPoint` at
+nine points must land on an `<a href>`, at rest. Catches a moved containing
+block, a clip, z-index or `pointer-events`. Found every category card dead (0 of
+9) after an unconditional `position: relative` on Button. Hardened: probes each
+target by index, fails (not skips) a target it cannot bring on screen, scrolls
+instantly (C25), takes `open`/`close` expressions for targets in hidden panels.
+Promote with the `::after` stretched-link pattern; strip the CentiPack
+selectors. Gap: 1440 only. WORKLOG 73, 79, 98; commits f731995, 2d0efff, 2640b3e.
+
+### D13. The scroll-reveal module and its `reveal` check
+
+`src/scripts/reveal.ts`, `scripts/verify/reveal.mjs`, the reveal block in
+`global.css` §8, the head one-liner in `BaseLayout.astro`, the settle step in
+`axe.mjs`. Three states checked: scripting off, reduced motion, a scrolled
+read-through. Fault injection is why it exists: removing the `html.js` guard hid
+content on 8 pages and 9 of 10 other checks stayed green. Lessons in it: axe must
+drop `js` and kill transitions or it fails contrast mid-fade; a closed
+`<details>` keeps a bounding box (test the open state); a `<details>` is one
+reveal item; a rule moved out of its layer replaces the component's
+`transition` list. Promote the group reveal first (332 B a page); per-line
+splitting (C27) as an opt-in tier; not Lenis. Strip CentiPack's item list and
+`HERO_CARRY_MAX`. WORKLOG 85–88, 93, 136, 174.
+
+**Caveat, a live defect in CentiPack too:** the failsafe is the `setTimeout` at
+the foot of `reveal.ts` (line 433), while `.js` is set inline in the head. If
+the module fails to load or throws first, hidden content stays hidden. The
+failsafe belongs in the inline head script.
+
+### D14. A looping carousel on native scroll-snap, about 1 KB
+
+`src/scripts/carousel.ts` (1,017 B gzipped). The snap-centred slide carries a
+class; the loop uses `aria-hidden`, unfocusable clones with set-width jump
+arithmetic that does not drift (14 steps back to the identical position); mouse
+drag in script, touch left native; release velocity projected; snap restored
+after the settle; scale a continuous function of position. Measured before
+optimising: the handler cost 0.03 ms a frame, so "clunky" was behaviour, not
+speed. Swiper rejected at ~15 KB. Promote with D7, C26's image rule and F10's
+"the block owns its script". Strip the 800px slide and 0.95 scale. WORKLOG
+80–82, 116.
+
+### D15. Pages as an ordered list of typed sections, the launch gate derived from it
+
+Five products, eight section types, five orders: the sections are an ordered
+list and the template is a `switch` with a `never` guard, so a new type fails
+the build until it is handled. A product has a page exactly when it has
+sections, which supersedes D8's single flag. Now `src/schema/sections.ts`,
+`SectionStack.astro`, `productPagesShip` (F4). WORKLOG 64, 80.
+
+### D16. An icon map checked against the content schema
+
+The icon path data and the schema's `z.enum` are two lists the type system
+cannot join: an icon in the enum with no paths passes `astro check` and renders
+an empty 48px circle. `iconNamesMatchSchema()` compares both directions, with a
+"parsed 0" guard. Ship a starter set, not CentiPack's fifteen. WORKLOG 64.
+
+### D17. `llms.txt` generated from the content
+
+Same shape as the sitemap generator: an H1, a summary blockquote, `##` sections
+of `- [name](url): note`; pages without a URL left out, noindexed pages excluded
+(F9), so every link resolves. Pairs with A10. Rebase on the template's own
+content model. WORKLOG 176.
+
+## F. The agent-editing layer (WORKLOG 178–188)
+
+The pilot for "the client edits the site by asking their own Claude". The
+boundary: **the client's Claude composes from the system and never extends
+it** (content, pages from existing sections, menus, pictures, redirects — never
+components, styles, section types or categories). These items are one package;
+the order below is the order to build it in. Source brief:
+`CLAUDE-EDITABLE-BRIEF.md` and its addendum (not in the repo; summarised in
+WORKLOG 178 and 183). Commits are on `main` unless noted.
+
+### F1. Editing mode in `AGENTS.md`
+
+`AGENTS.md` (with `CLAUDE.md` a symlink to it) opens with "Which mode you are
+in": **Editing mode is the default**; the template's existing rules become
+**Build mode (developers only)**. Editing mode lists what may change, the PR
+procedure (`claude/<desc>` branch, verify, PR, never merge your own), and the
+content rules (copy in `src/content/` is the source of truth, schema is strict,
+slugs need redirects, no invented claims, a missing section type is a developer
+change). Commits a68f1be, ac5d765. The CentiPack-specific lines to strip: the
+product/category names and the "PuncturePack™" naming example.
+
+### F2. `scripts/verify/edit-scope.mjs`
+
+A path allowlist read from `git diff <base>...HEAD`: a content PR may touch only
+`src/content/` and named picture folders under `src/assets/`. Exit 1 naming the
+files, exit 2 on an empty diff. **Two fixes the drafted version needed, both
+shown:** `--no-renames` (otherwise moving a component INTO `src/content/` lists
+one allowed path and passes) and `-z` (otherwise a non-ASCII picture name is
+quoted and fails). It is safe only because the collections load `**/*.md`, never
+MDX: an MDX entry could import a component. Commit a68f1be.
+
+### F3. `.github/workflows/verify.yml`, three jobs
+
+`scope` (F2, skipped by a `dev-change` label), `urls` (F8) and `verify` (the
+full harness). Notes that matter: Ubuntu 24.04 needs
+`sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` for Chrome's sandbox
+(the harness rightly launches without `--no-sandbox`); `actions/checkout@v5` and
+`setup-node@v5` (v4 target Node 20, which runners are dropping);
+`node-version-file: .nvmrc`. Branch protection requires all three. First runs:
+`verify` 3m 33s, `urls` 52s, `scope` 6s. Commits a68f1be, 5a6e461, 1ca9556.
+
+### F4. The section union in its own module, base + project
+
+`src/schema/sections.ts`: BASE sections (split, features, numbered, cards,
+carousel, faq) that every project gets, plus PROJECT sections a site adds
+(CentiPack's steps/specs/formats). The union is base plus project. A second
+union adds page-only types. `SectionStack.astro` is the one renderer, with a
+`never`-checked exhaustiveness switch (D15). Commits 24f3242, 9c84dd5. See also the
+base-set backlog in F12.
+
+### F5. Pages and site entries: every editorial string is content
+
+- `pages` collection: an entry has a `route` (one of the built-in pages, each
+  keeping its own template for its layout) or a `slug` (a new page). Per-route
+  section allowlist, so the wrong type is a schema error naming what is allowed.
+- `site` entry: shared labels, the email address, menus, closing band.
+- `src/lib/site.ts` adapter beside the catalogue adapter: components still see
+  view models, never `CollectionEntry`.
+- **Description field** on every entry, 50–160 characters, with a carry-over
+  allowlist pattern for a refactor that must not change output: each exempt
+  entry capped at its measured length, so the exemption can only shrink.
+- **`LENGTH_CAPS`** on the few fields a layout is drawn to (today's length +10%),
+  instead of a brittle line-count check.
+- A `{email}` token filled by the adapter, so the address is stated once.
+- Contact-form messages as `data-` attributes, not script literals.
+Commits 1309179, 9c84dd5. Strip: every CentiPack page section type.
+
+### F6. New pages from content: `src/pages/[slug].astro`
+
+A `slug` entry becomes `/<slug>` with no code change, in the sitemap and
+llms.txt. Reserved slugs (`RESERVED_SLUGS`, the system's own routes and root
+files) fail the build naming the slug; duplicate slugs fail across the set. The
+harness's swept page list appends every content page automatically
+(`cdp.mjs`, `newPagesFromContent()`), or a client's page is never swept.
+Commits 9c84dd5, c225995.
+
+### F7. Menus as content, and a check that every menu link is built
+
+Hand-made links in `site.md` (`nav`, `footer.columns`) beside the
+catalogue-derived lists. Contract `menusLinkToBuiltPages` reads the BUILT
+header and footer and reports by label and href. Commit 492f049.
+
+### F8. Redirects as content, and the `urls` job
+
+`src/content/redirects.yaml` (keyed by old path) → `dist/_redirects` via C34.
+Contract `redirectsAreSound`: target built, no duplicate, no chain or loop, no
+live page shadowed. C33's guard and C36's explicit empty. `scripts/verify/urls.mjs`
+builds the base branch in a worktree (reusing `node_modules` when the lockfile
+matches) and the PR, compares sitemaps, and fails naming any URL that vanished
+without a redirect; not skipped by `dev-change`. Commits 1ca9556, cf373c1.
+
+### F9. SEO fields and one noindex rule
+
+`description`, `ogImage` (cropped to the declared 1200 × 630, JPEG) and
+`noindex` on every page, product and category. `isNoindexedPath()` joins
+`SITE.noindex` (system routes) with the content field; the robots tag, the
+sitemap and llms.txt all ask it. Commit d6f1063.
+
+### F10. Every block owns its script
+
+A behaviour a block needs is imported BY the block (`<script>` in
+`Carousel.astro`), never by the page that uses it today. Then it loads wherever
+the block renders and nowhere else, and a new page cannot get markup without
+behaviour. Found because a carousel on a product or new page rendered without
+its script. Apply to every scripted block in the template. Commit 8742074.
+
+### F11. Six skills for the client's Claude
+
+`.claude/skills/`: update-copy, faq-edit, new-product, swap-image, new-page,
+rename-or-remove. They point at schema comments and existing entries rather
+than restating them (so they cannot drift), and share one Finish block. Rules
+worth keeping in the template versions: search all content when a factual claim
+changes; keep capped fields near their length; a renamed slug gets a redirect
+and, if allowlisted, a shorter description; videos need a person with hosting
+access; a missing section type is a developer change. Commit ac5d765 (branch
+`phase-3-skills` until merged). Strip: CentiPack categories, folders, names.
+
+### F12. The template backlog (WORKLOG 184, 186)
+
+Not built in CentiPack: a general base section set (hero, prose with the MDX
+vocabulary, split, features, cards, stats, quote, logos, FAQ, CTA); safe layout
+enums per section (`theme`, maybe `space`); a posts collection; an optional
+Keystatic editor on the same files; `UPGRADING.md`; an "Agent editing" section in
+ARCHITECTURE.md; `EDITING.md` for clients; actions in base sections with a
+`style: button | link` field; the arbitrary-value check (brief Phase 4).
+
+### F13. Proving a refactor changes nothing
+
+Build `main` and the branch, compare every non-asset file byte for byte and the
+`_astro/` name sets; any difference is a bug or an AUDIT entry. Used for every
+Phase 2 commit (each built and checked on its own). Worth shipping as a script
+for `UPGRADING.md`. WORKLOG 183.
 
 ## E. What the template got right — leave it alone
 

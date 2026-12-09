@@ -11461,3 +11461,118 @@ ports and a unique profile directory per run.
 **Deviations accepted:** the crossLinkLabel field, the fallback descriptions
 with the double full stop collapsed, and `[slug].astro`'s script gap (now
 resolved by CE-15).
+
+## 2026-11-09 — Entry 187. Gate 2 closed: PR #1 merged, branch protection on
+
+PR #1 (`phase-2-editable-content`, labelled `dev-change`) merged at 14:06 UTC as
+e5ac4c2; Max reports branch protection on `main`. CI on the PR, the first real
+run of the three-job workflow:
+
+| Run | scope | urls | verify |
+|---|---|---|---|
+| 42628691293 (opened before the label existed) | **failure**, 6 s | success, 52 s | success, 3 m 33 s |
+| 42630160971 (after `dev-change` was added) | success (skipped by label), 6 s | success, 52 s | success, 3 m 39 s |
+| 42631404512 (push to main, the merge) | — | — | success |
+
+The first `scope` failure is the check doing its job: a PR of code files with no
+`dev-change` label is not a content edit. The `labeled` trigger re-ran the
+workflow when the label went on, as designed. `urls` ran in under a minute
+against `main` (same lockfile, so the base worktree reused node_modules).
+
+Phase 3 starts on `phase-3-skills`.
+
+## 2026-11-09 — Entry 188. Phase 3: six skills, each run once (Gate 3)
+
+`.claude/skills/` holds update-copy, faq-edit, new-product, swap-image, new-page
+and rename-or-remove (ac5d765). Each points at the schema comments and existing
+entries rather than restating them, and all end with the same Finish block. The
+rulings they carry: update-copy's LENGTH_CAPS note and its search for other
+statements of a factual claim (CE-17); rename-or-remove's same-PR redirect and
+the allowlist line (CE-14); swap-image's video limitation (CE-2); new-page's
+reserved slugs, menu question and missing-section rule (A6). `AGENTS.md`
+Editing mode gains the A6 rules and a pointer to the skills. **[template]**
+
+Two corrections made while writing them, both from reading the code rather
+than assuming: video posters are not referenced from content (each is found in
+`src/assets/posters/` by the video's `src` name, and only as jpg, png or webp),
+and a product without a page lists as a plain name in the footer and its
+category, but in the header menu only where its category lists products.
+
+### The runs
+
+Each on a throwaway branch off `phase-3-skills`, made the way the client's
+Claude would: the skill's steps, nothing else. Checked with the three things CI
+runs, locally (`edit-scope.mjs` and `urls.mjs` against `phase-3-skills`, then
+`npm run verify`):
+
+| Branch | Request | Diff | scope | urls | verify |
+|---|---|---|---|---|---|
+| `claude/gate3-update-copy` | About closer → "we’re built for" | `pages/about.md`, 1 line | pass | pass | pass, 1,669 |
+| `claude/gate3-faq-edit` | PuncturePack: samples question first | `products/puncture-pack.md`, one item moved | pass | pass | pass, 1,669 |
+| `claude/gate3-new-product` | Tamper-evident labels in Custom Boxes, no page | new `products/tamper-evident-labels.md`, 9 lines | pass | pass | pass, 1,671 |
+| `claude/gate3-swap-image` | About photo → the cold chain range shot | `pages/about.md`: `src` and a new alt written from the picture | pass | pass | pass, 1,669 |
+| `claude/gate3-new-page` | Sizing help page from two existing FAQ answers, in the header | new `pages/sizing-help.md` + one `nav` link | pass | pass, `new: /sizing-help` | pass, 1,812: 11 pages swept, 448 menu links |
+| `claude/gate3-rename` | EPS foam coolers → `/eps-coolers` | slug, description cut 240 → 131 (condensed from its own copy), one redirect | pass | pass, old URL "gone, and redirected" | pass, 1,673 |
+
+What the runs showed beyond green:
+
+- **update-copy's claim search worked as written**: "built for" also appears
+  in the home lede, in a different sentence; nothing else to change.
+- **new-product's launch gate is visible**: the new name renders as a `<span>`
+  in the footer and is absent from the sitemap.
+- **rename-or-remove's allowlist step was needed**, exactly as CE-14
+  predicted: without it the build fails on the 240-character description.
+
+Real CI on these is not run: CI runs on pull requests, and opening throwaway PRs
+against `main` is not mine to do. The scripts are the same ones CI calls, from
+the same tree.
+
+### Open questions
+
+CE-19. **PuncturePack's samples answer names a button that does not exist.**
+       It says use the "Request a Custom Quote" button; the page's button reads
+       "Request samples & pricing". Found by the faq-edit run, not changed:
+       it is the client's copy. Which wording is right?
+CE-20. **The About picture's pending-box label is code** ("A warehouse aisle
+       racked with EPS foam coolers", `about.astro`). It only shows when there
+       is no picture, so a swap leaves it stale but invisible. Leave it, or
+       make it content?
+CE-21. **The six throwaway branches are local only.** Delete them once Gate 3
+       closes, or push one as a real content PR to watch `scope` pass in CI?
+       The CE-14 descriptions PR will do that anyway.
+
+## 2026-12-09 — Entry 189. TEMPLATE-NOTES brought up to date; backport brief written
+
+`TEMPLATE-NOTES.md` stopped at Entry 63 (1 October). It now covers everything to
+Entry 188, in its own format:
+
+- **v1 build and launch (Entries 64–177):** A9–A11, B12–B14, C23–C31, D12–D17,
+  triaged by a read-only agent with every A and B claim checked against the root
+  commit `3927918`; three of those re-checked by hand (no 404 page, the
+  heading-skip loop's `prev = 0`, the nav-height `calc` on a sticky nav).
+- **From the editing work and its CI:** A12 (no `@types/node`; WORKLOG 182),
+  B15 (fixed Chrome ports; 185), B16 (no CI in the template), C32–C37, all
+  verified at `3927918` where they are claims about the template.
+- **Section F, the agent-editing layer** (WORKLOG 178–188), F1–F13, as one
+  package with commits and what to strip.
+
+Excluded entries are listed in the triage (photo swaps, copy, CentiPack design
+decisions). One WORKLOG claim found false in passing and kept out: Entry 66's
+"`min-w-0` generates no rule in this repo" (`dist/` has it).
+
+`BACKPORT-BRIEF.md` is the brief for the agent that applies the notes in the
+outredge-system repo, with CentiPack read-only beside it at `../centipack`:
+Phase 0 triage against the template as it is now, then bugs and harness, then
+promotions and traps, then the editing layer.
+
+### Open questions
+
+CE-22. **The reveal failsafe does not cover a module that fails to load**
+       (TEMPLATE-NOTES D13 caveat). `.js` is set inline in the head; the 3s
+       failsafe is the `setTimeout` at the foot of `src/scripts/reveal.ts`
+       (line 433). If that module 404s, is blocked or throws before the line,
+       content that starts hidden stays hidden. A real defect on this site, not
+       only a template note: the fix is a failsafe in the inline head script.
+       Developer change; not made here.
+CE-23. **The heading check still passes headings before the `<h1>`** (B12).
+       Fixed in markup (Entry 176), not in `sweep.mjs`.
